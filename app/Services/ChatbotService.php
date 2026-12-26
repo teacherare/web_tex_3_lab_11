@@ -63,7 +63,10 @@ class ChatbotService
      */
     public function stream(#[SensitiveParameter] string $message, Closure $emit, ?Closure $checkProgress = null): AgentResponse
     {
-        $local = $this->greeting($message) ?? $this->publicationsByYear($message);
+        $greeting = self::greeting($message);
+        $local = $greeting === null
+            ? $this->publicationsByYear($message)
+            : new AgentResponse('greeting', $greeting, new TextUsage, new Meta);
         if ($local !== null) {
             $emit($local->text);
 
@@ -155,7 +158,7 @@ class ChatbotService
         );
     }
 
-    private function greeting(string $message): ?AgentResponse
+    public static function greeting(#[SensitiveParameter] string $message): ?string
     {
         $message = mb_strtolower(trim($message));
         $locale = match (true) {
@@ -164,7 +167,7 @@ class ChatbotService
             default => null,
         };
 
-        return $locale === null ? null : new AgentResponse('greeting', __('chatbot.welcome', locale: $locale), new TextUsage, new Meta);
+        return $locale === null ? null : __('chatbot.welcome', locale: $locale);
     }
 
     private function publicationsByYear(string $message): ?AgentResponse

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\ChatbotConversationService;
 use App\Services\ChatbotPerformance;
+use App\Services\ChatbotService;
 use App\Services\ChatbotTaskStore;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
@@ -40,9 +41,10 @@ class ChatbotController extends Controller
         ]);
 
         try {
-            $task = $tasks->enqueue(
+            $task = $tasks->submit(
                 $this->owner($request), $conversation, $input['message'],
                 app()->getLocale(), $request->root(), $input['submission_id'] ?? null, $startedAt,
+                localAnswer: ChatbotService::greeting($input['message']),
             );
         } catch (LockTimeoutException) {
             return $this->json(['message' => __('chatbot.busy')], 409);

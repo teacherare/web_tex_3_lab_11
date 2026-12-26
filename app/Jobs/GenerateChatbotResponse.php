@@ -20,6 +20,8 @@ class GenerateChatbotResponse implements ShouldQueue
 
     public const TIMEOUT_SECONDS = 150;
 
+    private const GENERATION_SECONDS = 60;
+
     public int $timeout = self::TIMEOUT_SECONDS;
 
     public int $tries = 1;
@@ -46,6 +48,7 @@ class GenerateChatbotResponse implements ShouldQueue
         $locale = app()->getLocale();
         $previousOwner = $context->owner;
         $previousRoot = $context->rootUrl;
+        $previousDeadline = $context->generationDeadline;
 
         try {
             $task = $tasks->claim($this->owner, $this->requestId);
@@ -56,6 +59,7 @@ class GenerateChatbotResponse implements ShouldQueue
             $outcome = 'failed';
             $context->owner = $this->owner;
             $context->rootUrl = $task['root'];
+            $context->generationDeadline = hrtime(true) + self::GENERATION_SECONDS * 1_000_000_000;
             app()->setLocale($task['locale']);
             $snapshot = $conversation->forSnapshot($task['conversation']);
             $generation = $snapshot->generation();
@@ -69,8 +73,12 @@ class GenerateChatbotResponse implements ShouldQueue
                 }
 
                 $performance->first('ttft_ms');
-            }, function () use ($tasks, &$checkAt, &$outcome): void {
+            }, function () use ($tasks, $context, &$checkAt, &$outcome): void {
                 $now = hrtime(true);
+                if ($now >= $context->generationDeadline) {
+                    throw new RuntimeException('Chatbot generation reached its time limit.');
+                }
+
                 if ($now >= $checkAt) {
                     $checkAt = $now + 1_000_000_000;
                     if (! $tasks->isRunning($this->owner, $this->requestId)) {
@@ -97,6 +105,7 @@ class GenerateChatbotResponse implements ShouldQueue
         } finally {
             $context->owner = $previousOwner;
             $context->rootUrl = $previousRoot;
+            $context->generationDeadline = $previousDeadline;
             app()->setLocale($locale);
             $performance->finish($outcome);
         }

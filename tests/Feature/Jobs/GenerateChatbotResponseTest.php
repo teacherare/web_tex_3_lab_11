@@ -8,6 +8,7 @@ use App\Jobs\GenerateChatbotResponse;
 use App\Models\Publication;
 use App\Models\PublicationChunk;
 use App\Services\ChatbotConversationService;
+use App\Services\ChatbotExecutionContext;
 use App\Services\ChatbotTaskStore;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Session\ArraySessionHandler;
@@ -55,6 +56,40 @@ class GenerateChatbotResponseTest extends TestCase
         $this->assertSame(0, $queue->size('chatbot'));
         $this->getJson(route('chatbot.status', $id))
             ->assertOk()->assertJsonPath('status', 'completed')->assertJsonPath('text', 'A public answer.');
+    }
+
+    public function test_provider_http_requests_only_get_the_remaining_generation_time(): void
+    {
+        Queue::fake([GenerateChatbotResponse::class]);
+        $seen = [];
+        Http::fake(function ($request, array $options) use (&$seen) {
+            $seen[] = [$options['timeout'], $options['connect_timeout'], $options['read_timeout'] ?? null];
+
+            return Http::response();
+        });
+
+        PortfolioAssistant::fake(static function (): string {
+            Http::timeout(120)->connectTimeout(8)->get('https://gemini.test/interactions');
+            app(ChatbotExecutionContext::class)->generationDeadline = hrtime(true) - 1;
+            Http::timeout(120)->get('https://gemini.test/interactions');
+
+            return 'This answer arrived after the deadline.';
+        })->preventStrayPrompts();
+
+        $id = $this->postJson(route('chatbot.send'), ['message' => 'Synthetic research question'])
+            ->assertAccepted()->json('id');
+        $job = Queue::pushed(GenerateChatbotResponse::class)->sole();
+        $this->app->call([$job, 'handle']);
+
+        $this->getJson(route('chatbot.status', $id))->assertJsonPath('status', 'failed')->assertJsonPath('text', '');
+        $this->assertCount(1, $seen);
+        $this->assertGreaterThan(0, $seen[0][0]);
+        $this->assertLessThanOrEqual(60, $seen[0][0]);
+        $this->assertSame(min(8.0, $seen[0][0]), $seen[0][1]);
+        $this->assertSame($seen[0][0], $seen[0][2]);
+
+        Http::timeout(120)->get('https://gemini.test/unrelated');
+        $this->assertSame(120, $seen[1][0]);
     }
 
     public function test_running_job_cannot_publish_more_chunks_or_save_history_after_reset(): void

@@ -16,6 +16,8 @@ return [
     'placeholder' => 'Xabar yozing…',
     'send' => 'Yuborish',
     'working' => 'Javob tayyorlanmoqda…',
+    'queued' => 'Savolingiz navbatda…',
+    'queue_timeout' => 'Chatbot savolni navbatdan o‘z vaqtida ololmadi. Birozdan keyin qayta urinib ko‘ring.',
     'failed' => 'Javobni yakunlab bo‘lmadi. Qayta urinib ko‘ring.',
     'limited' => 'So‘rovlar soni oshib ketdi. Biroz kutib, qayta urinib ko‘ring.',
     'expired' => 'Sessiya muddati tugadi. Sahifani yangilab, qayta urinib ko‘ring.',

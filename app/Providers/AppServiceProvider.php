@@ -3,24 +3,30 @@
 namespace App\Providers;
 
 use App\Ai\Agents\PortfolioAssistant;
+use App\Console\ServePortfolio;
 use App\Models\User;
 use App\Services\ChatbotExecutionContext;
 use App\Services\ChatbotPerformance;
 use App\Services\EmailVerificationService;
 use App\Services\PublicScientificMetricProfileSource;
 use App\Services\ScientificMetricProfileSource;
+use Closure;
+use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Http\Client\Events\ConnectionFailed;
 use Illuminate\Http\Client\Events\RequestSending;
 use Illuminate\Http\Client\Events\ResponseReceived;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\ValidationException;
 use Laravel\Ai\Events\ToolInvoked;
+use Psr\Http\Message\RequestInterface;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -29,6 +35,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->extend(ServeCommand::class, static fn (): ServePortfolio => new ServePortfolio);
         $this->app->scoped(ChatbotExecutionContext::class);
         $this->app->scoped(ChatbotPerformance::class);
         $this->app->bind(
@@ -42,6 +49,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Http::globalMiddleware(static fn (callable $next): Closure => static fn (RequestInterface $request, array $options): PromiseInterface => $next($request, app(ChatbotExecutionContext::class)->limitHttpOptions($options)));
+
         if ($this->app->environment('local', 'testing') && config('portfolio.chatbot.performance')) {
             Event::listen(QueryExecuted::class, static fn (QueryExecuted $event) => app(ChatbotPerformance::class)
                 ->record('sql_queries', 'sql_ms', $event->time));

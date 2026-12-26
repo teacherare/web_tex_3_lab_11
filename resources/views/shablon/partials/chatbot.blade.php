@@ -7,6 +7,7 @@
     data-links="{{ json_encode(array_values($portfolioLinks->links()), JSON_THROW_ON_ERROR) }}"
     data-failed="{{ __('chatbot.failed') }}" data-limited="{{ __('chatbot.limited') }}"
     data-incomplete="{{ __('chatbot.incomplete') }}" data-busy="{{ __('chatbot.busy') }}"
+    data-queue-timeout="{{ __('chatbot.queue_timeout') }}"
     data-expired="{{ __('chatbot.expired') }}" data-invalid="{{ __('chatbot.invalid') }}">
     <button type="button" class="btn btn-primary portfolio-chat-launch" data-chat-open
         aria-label="{{ __('chatbot.open') }}" data-unread-label="{{ __('chatbot.unread') }}"
@@ -50,7 +51,11 @@
             <div data-chat-messages></div>
         </div>
         <div class="portfolio-chat-status" role="status">
-            <span data-chat-working hidden><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> {{ __('chatbot.working') }}</span>
+            <span data-chat-working hidden>
+                <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                <span data-chat-queued-label hidden>{{ __('chatbot.queued') }}</span>
+                <span data-chat-working-label>{{ __('chatbot.working') }}</span>
+            </span>
             <span data-chat-error></span>
             <button type="button" class="btn btn-sm btn-outline-primary" data-chat-retry hidden>{{ __('chatbot.retry') }}</button>
             <button type="button" class="btn btn-sm btn-outline-secondary" data-chat-cancel-button hidden>{{ __('chatbot.cancel') }}</button>

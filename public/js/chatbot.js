@@ -99,6 +99,9 @@
         cancel.disabled = mutating;
         find('reset').disabled = mutating || loading !== null;
         find('working').hidden = !waiting && !mutating;
+        const queued = pending?.status === 'queued';
+        find('queued-label').hidden = !queued;
+        find('working-label').hidden = queued;
         thread.setAttribute('aria-busy', String(waiting || mutating));
     }
 
@@ -167,14 +170,16 @@
         scroll();
     }
 
-    function terminal(task, result) {
+    function terminal(task, {status: result, reason}) {
         stopPolling();
         if (result === 'completed') {
             latestAnswer = task.id;
             updateUnread();
             refresh();
         } else if (result === 'failed' || result === 'incomplete') {
-            status(result === 'incomplete' ? root.dataset.incomplete : root.dataset.failed,
+            const message = reason === 'queue_timeout' ? root.dataset.queueTimeout
+                : (result === 'incomplete' ? root.dataset.incomplete : root.dataset.failed);
+            status(message,
                 () => send(task.message, submissionId(), true));
         } else {
             refresh();
@@ -200,13 +205,13 @@
         const item = data.task;
         if (!item || item.status === 'cancelled') return;
         addMessage('user', item.message);
-        const task = {id: item.id, message: item.message, cursor: item.cursor, text: '', errors: 0};
+        const task = {id: item.id, status: item.status, message: item.message, cursor: item.cursor, text: '', errors: 0};
         appendReply(task, item.text);
         if (item.status === 'queued' || item.status === 'running') {
             pending = task;
             schedule(task);
         } else {
-            terminal(task, item.status);
+            terminal(task, item);
         }
     }
 
@@ -237,11 +242,13 @@
             if (pending !== task) return;
             task.errors = 0;
             task.cursor = result.cursor;
+            task.status = result.status;
             appendReply(task, result.text);
             if (result.status === 'queued' || result.status === 'running') {
+                busy();
                 schedule(task);
             } else {
-                terminal(task, result.status);
+                terminal(task, result);
             }
         } catch (error) {
             if (pending !== task) return;
@@ -275,7 +282,7 @@
             }
 
             addMessage('user', message);
-            pending = {id: result.id, cursor: 0, message, text: '', errors: 0};
+            pending = {id: result.id, status: result.status, cursor: 0, message, text: '', errors: 0};
             schedule(pending);
         } catch (error) {
             if (error.status) rememberHandoff(null);

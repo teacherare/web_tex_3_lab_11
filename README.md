@@ -130,7 +130,7 @@ VS Code’da loyiha papkasidan ikkita alohida terminal ochiladi.
 
 | Terminal | Buyruq | Vazifasi |
 |---|---|---|
-| 1 | `php artisan serve` | Web-ilovani ishga tushiradi |
+| 1 | `php artisan serve` | Mahalliy web-ilovani va alohida `chatbot` navbati ishchisini ishga tushiradi |
 | 2 | `php artisan queue:work` | Hujjatlarni indekslash uchun navbatga yuborilgan vazifalarni bajaradi |
 
 Terminallar ochiq qoldiriladi. Avvalgi laboratoriyadagi rejalashtirilgan vazifalar ham kerak bo‘lsa, uchinchi terminalda `php artisan schedule:work` bajariladi. Jarayonlarni to‘xtatish uchun tegishli terminalda **Ctrl+C** bosiladi.
@@ -188,6 +188,7 @@ RAG ishlashini tekshirish uchun annotatsiyada uchramaydigan, maqola matnida aniq
 | MySQL ulanishi rad etildi | OSPanel’da MySQL holati, manzil va port tekshiriladi. `php artisan config:clear` dan keyin `php artisan db:show` bajariladi. |
 | `Table already exists` | `php artisan migrate:status` natijasi mavjud jadvallar va migratsiyalar tarixi bilan solishtiriladi. Jadval o‘chirilmaydi. |
 | Indeks hosil bo‘lmadi | Administrator ruxsati, faylning himoyalangan katalogda mavjudligi va Queue terminali tekshiriladi. `php artisan queue:failed` orqali bajarilmagan vazifalar ko‘riladi. |
+| Chatbot savoli navbatda qolmoqda | `php artisan serve` terminalida `Chatbot queue worker started.` yozuvini tekshiring. Sayt OSPanel orqali ishga tushirilgan bo‘lsa, alohida terminalda `php artisan queue:work chatbot --queue=chatbot --sleep=0.25 --timeout=150 --tries=1` buyrug‘ini bajaring. |
 | Gemini javob bermayapti | API kaliti, model identifikatorlari va foydalanish limiti tekshiriladi. `429` holatida so‘rovlar soni yoki kvota, `503` holatida xizmatning vaqtincha bandligi tekshiriladi. |
 | Sozlamalar o‘zgardi, eski qiymatlar ishlayapti | `php artisan config:clear` bajariladi. Ishlayotgan Queue jarayoni **Ctrl+C** bilan to‘xtatilib, `php artisan queue:work` qayta bajariladi. |
 

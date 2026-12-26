@@ -244,7 +244,8 @@ class ChatbotControllerTest extends TestCase
 
         $expired = $this->submit('Worker unavailable');
         $this->travel(121)->seconds();
-        $this->getJson(route('chatbot.status', $expired))->assertJsonPath('status', 'failed');
+        $this->getJson(route('chatbot.status', $expired))
+            ->assertJsonPath('status', 'failed')->assertJsonPath('reason', 'queue_timeout');
         $this->work($expired);
         $this->getJson(route('chatbot.history'))->assertJsonPath('messages', []);
         PortfolioAssistant::assertNeverPrompted();
@@ -260,12 +261,25 @@ class ChatbotControllerTest extends TestCase
         $this->postJson(route('chatbot.reset'))->assertOk();
     }
 
-    public function test_greetings_use_the_language_of_the_question_without_gemini(): void
+    public function test_greetings_are_completed_in_the_request_while_another_sessions_job_is_waiting(): void
     {
         PortfolioAssistant::fake()->preventStrayPrompts();
 
-        $this->assertSame(__('chatbot.welcome', locale: 'en'), $this->answer('Hi!')['text']);
-        $this->assertSame(__('chatbot.welcome', locale: 'uz'), $this->answer('Assalomu alaykum!')['text']);
+        $this->submit('A question that needs Gemini');
+        session()->flush();
+        $this->withCookie(config('session.cookie'), str_repeat('b', 40));
+        $english = $this->postJson(route('chatbot.send'), ['message' => 'Hi!'])
+            ->assertAccepted()->assertJsonPath('status', 'completed')->json('id');
+        $this->getJson(route('chatbot.status', $english))
+            ->assertJsonPath('text', __('chatbot.welcome', locale: 'en'));
+
+        $submission = ['message' => 'Assalomu alaykum!', 'submission_id' => (string) Str::uuid()];
+        $uzbek = $this->postJson(route('chatbot.send'), $submission)
+            ->assertAccepted()->assertJsonPath('status', 'completed')->json('id');
+        $this->postJson(route('chatbot.send'), $submission)->assertAccepted()->assertJsonPath('id', $uzbek);
+        $this->getJson(route('chatbot.history'))
+            ->assertJsonCount(4, 'messages')->assertJsonPath('messages.3.content', __('chatbot.welcome', locale: 'uz'));
+        Queue::assertPushedOnce(GenerateChatbotResponse::class);
         PortfolioAssistant::assertNeverPrompted();
     }
 

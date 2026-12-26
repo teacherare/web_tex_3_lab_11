@@ -16,6 +16,8 @@ return [
     'placeholder' => 'Type your message…',
     'send' => 'Send',
     'working' => 'Preparing an answer…',
+    'queued' => 'Your question is in the queue…',
+    'queue_timeout' => 'The chatbot could not pick up your question in time. Please try again shortly.',
     'failed' => 'I couldn’t finish the answer. Please try again.',
     'limited' => 'Too many requests. Please wait a moment and try again.',
     'expired' => 'Your session expired. Refresh the page and try again.',

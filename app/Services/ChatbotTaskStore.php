@@ -25,7 +25,7 @@ class ChatbotTaskStore
     }
 
     /** @return array{id: string, status: string, conflict: bool} */
-    public function enqueue(
+    public function submit(
         string $owner,
         ChatbotConversationService $conversation,
         #[SensitiveParameter] string $message,
@@ -33,8 +33,9 @@ class ChatbotTaskStore
         string $rootUrl,
         ?string $submission,
         float $acceptedAt,
+        ?string $localAnswer,
     ): array {
-        return $this->locked($owner, function () use ($owner, $conversation, $message, $locale, $rootUrl, $submission, $acceptedAt): array {
+        return $this->locked($owner, function () use ($owner, $conversation, $message, $locale, $rootUrl, $submission, $acceptedAt, $localAnswer): array {
             $state = $this->state($owner, $conversation);
             if ($submission !== null && isset($state['submissions'][$submission])) {
                 $id = $state['submissions'][$submission];
@@ -46,17 +47,33 @@ class ChatbotTaskStore
             }
 
             $id = (string) Str::uuid();
+            $status = $localAnswer === null ? 'queued' : 'completed';
+            $message = $conversation->publicQuestion($message);
             $state['latest'] = [
-                'id' => $id, 'status' => 'queued', 'deadline' => now()->timestamp + self::QUEUE_SECONDS,
+                'id' => $id, 'status' => $status, 'deadline' => now()->timestamp + self::QUEUE_SECONDS,
                 'submission_id' => $submission,
             ];
             if ($submission !== null) {
                 $state['submissions'][$submission] = $id;
                 $state['submissions'] = array_slice($state['submissions'], -30, preserve_keys: true);
             }
-            $this->writeTask($owner, $id, ['message' => $conversation->publicQuestion($message), 'locale' => $locale, 'root' => $rootUrl, 'chunks' => []]);
+            if ($localAnswer !== null) {
+                $snapshot = $conversation->forSnapshot($state['conversation']);
+                $snapshot->saveCompletedTurn($snapshot->generation(), $message, $localAnswer);
+                $state['conversation'] = $snapshot->snapshot();
+                $state['latest_answer'] = $id;
+            }
+
+            $this->writeTask($owner, $id, [
+                'message' => $message, 'locale' => $locale, 'root' => $rootUrl,
+                'chunks' => $localAnswer === null ? [] : [$localAnswer],
+            ]);
             $this->writeState($owner, $state);
             $conversation->forgetSnapshot();
+
+            if ($localAnswer !== null) {
+                return ['id' => $id, 'status' => $status, 'conflict' => false];
+            }
 
             try {
                 Bus::dispatch(new GenerateChatbotResponse($owner, $id, $acceptedAt, microtime(true)));
@@ -67,7 +84,7 @@ class ChatbotTaskStore
                 return ['id' => $id, 'status' => 'failed', 'conflict' => false];
             }
 
-            return ['id' => $id, 'status' => 'queued', 'conflict' => false];
+            return ['id' => $id, 'status' => $status, 'conflict' => false];
         });
     }
 
@@ -105,7 +122,7 @@ class ChatbotTaskStore
         });
     }
 
-    /** @return array{id: string, status: string, cursor: int, text: string, message?: string}|null */
+    /** @return array{id: string, status: string, cursor: int, text: string, reason?: string, message?: string}|null */
     public function status(string $owner, string $id, int $cursor): ?array
     {
         $latest = $this->state($owner)['latest'];
@@ -187,7 +204,9 @@ class ChatbotTaskStore
     private function readStatus(string $owner, array $latest, int $cursor, bool $includeMessage = false): ?array
     {
         $status = $latest['status'];
+        $queueTimedOut = false;
         if (in_array($status, ['queued', 'running'], true) && ! $this->isActive($latest)) {
+            $queueTimedOut = $status === 'queued';
             $status = 'failed';
         }
         $task = $this->readTask($owner, $latest['id']);
@@ -201,7 +220,8 @@ class ChatbotTaskStore
             'status' => $status,
             'cursor' => count($chunks),
             'text' => implode('', array_slice($chunks, $cursor)),
-        ] + ($includeMessage && isset($task['message']) ? ['message' => $task['message']] : []);
+        ] + ($queueTimedOut ? ['reason' => 'queue_timeout'] : [])
+            + ($includeMessage && isset($task['message']) ? ['message' => $task['message']] : []);
     }
 
     /** @param array{id: string, status: string, deadline: int, submission_id: string|null}|null $latest */
